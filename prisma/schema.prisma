@@ -1,0 +1,453 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+// SQLite: zero configuração, persistente em arquivo. Para PostgreSQL, troque o provider
+// e a DATABASE_URL (o schema não usa enums nem tipos específicos do SQLite).
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Subject {
+  id        String   @id @default(cuid())
+  name      String
+  color     String   @default("#6366f1")
+  icon      String   @default("book-open")
+  position  Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  topics        Topic[]
+  questions     Question[]
+  formulas      Formula[]
+  lessons       Lesson[]
+  studySessions StudySession[]
+}
+
+// Assuntos e subassuntos: hierarquia por parentId.
+model Topic {
+  id        String   @id @default(cuid())
+  subjectId String
+  parentId  String?
+  name      String
+  position  Int      @default(0)
+  createdAt DateTime @default(now())
+
+  subject  Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  parent   Topic?  @relation("TopicTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children Topic[] @relation("TopicTree")
+
+  questionsTopic    Question[]     @relation("QuestionTopic")
+  questionsSubtopic Question[]     @relation("QuestionSubtopic")
+  formulas          Formula[]
+  lessonsTopic      Lesson[]       @relation("LessonTopic")
+  lessonsSubtopic   Lesson[]       @relation("LessonSubtopic")
+  studySessions     StudySession[]
+
+  @@index([subjectId])
+}
+
+model Tag {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  color     String   @default("#64748b")
+  createdAt DateTime @default(now())
+
+  questions QuestionTag[]
+  formulas  FormulaTag[]
+  lessons   LessonTag[]
+}
+
+model Question {
+  id            String    @id @default(cuid())
+  title         String
+  subjectId     String?
+  topicId       String?
+  subtopicId    String?
+  source        String?
+  year          Int?
+  institution   String?
+  difficulty    String    @default("MEDIUM") // EASY | MEDIUM | HARD
+  kind          String    @default("OBJECTIVE") // OBJECTIVE | DISCURSIVE
+  statementHtml String    @default("")
+  correctOption String? // rótulo da alternativa correta (A, B, ...)
+  justification String    @default("")
+  favorite      Boolean   @default(false)
+  isDemo        Boolean   @default(false)
+  deletedAt     DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  subject  Subject? @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+  topic    Topic?   @relation("QuestionTopic", fields: [topicId], references: [id], onDelete: SetNull)
+  subtopic Topic?   @relation("QuestionSubtopic", fields: [subtopicId], references: [id], onDelete: SetNull)
+
+  options     QuestionOption[]
+  attempts    Attempt[]
+  formulas    QuestionFormula[]
+  tags        QuestionTag[]
+  attachments Attachment[]
+
+  @@index([subjectId])
+  @@index([deletedAt])
+}
+
+model QuestionOption {
+  id         String @id @default(cuid())
+  questionId String
+  label      String
+  text       String @default("")
+  position   Int    @default(0)
+
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([questionId, label])
+}
+
+model QuestionTag {
+  questionId String
+  tagId      String
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  tag        Tag      @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([questionId, tagId])
+}
+
+// Fórmulas, macetes e técnicas: biblioteca independente das questões.
+model Formula {
+  id              String    @id @default(cuid())
+  name            String
+  kind            String    @default("FORMULA") // FORMULA | MACETE | TECNICA
+  latex           String    @default("")
+  description     String    @default("")
+  whenToUse       String    @default("")
+  howToIdentify   String    @default("")
+  example         String    @default("")
+  exampleLatex    String    @default("")
+  notes           String    @default("")
+  isApproximation Boolean   @default(false)
+  subjectId       String?
+  topicId         String?
+  isDemo          Boolean   @default(false)
+  deletedAt       DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  subject   Subject?          @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+  topic     Topic?            @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  questions QuestionFormula[]
+  lessons   LessonFormula[]
+  tags      FormulaTag[]
+
+  @@index([subjectId])
+}
+
+model QuestionFormula {
+  questionId String
+  formulaId  String
+  createdAt  DateTime @default(now())
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  formula    Formula  @relation(fields: [formulaId], references: [id], onDelete: Cascade)
+
+  @@id([questionId, formulaId])
+}
+
+model FormulaTag {
+  formulaId String
+  tagId     String
+  formula   Formula @relation(fields: [formulaId], references: [id], onDelete: Cascade)
+  tag       Tag     @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([formulaId, tagId])
+}
+
+// Tentativa de resolução. Nunca é sobrescrita por uma nova tentativa.
+model Attempt {
+  id              String    @id @default(cuid())
+  questionId      String
+  number          Int
+  status          String    @default("IN_PROGRESS") // IN_PROGRESS | FINISHED
+  startedAt       DateTime  @default(now())
+  finishedAt      DateTime?
+  // Cronômetro persistido no servidor: tempo = elapsedMs + (agora - runningSince)
+  elapsedMs       Int       @default(0)
+  runningSince    DateTime?
+  lastBeatAt      DateTime? // batimento do cliente: se parar de chegar, o cronômetro é pausado automaticamente
+  selectedOption  String?
+  outcome         String? // CORRECT | WRONG | UNSOLVED | HELPED | SLOW
+  isCorrect       Boolean? // null = não avaliada / apenas estudo / com ajuda
+  errorReason     String? // THEORY | INTERPRETATION | CALCULATION | FORGOT_FORMULA | ATTENTION | UNKNOWN_TECHNIQUE | OTHER
+  errorNote       String    @default("")
+  difficultyNotes String    @default("")
+  solutionHtml    String    @default("")
+  solveMode       String    @default("NOTEBOOK") // NOTEBOOK | TEXT — modo de resolução em uso (os dois conteúdos são guardados)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  question    Question       @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  segments    TimerSegment[]
+  attachments Attachment[]
+  pages       NotebookPage[]
+
+  @@unique([questionId, number])
+  @@index([questionId])
+  @@index([finishedAt])
+}
+
+// Caderno digital: uma ou mais páginas por tentativa; `data` = JSON {v, els:[traços, formas, textos, imagens]}.
+model NotebookPage {
+  id        String   @id @default(cuid())
+  attemptId String
+  position  Int
+  paper     String   @default("BLANK") // BLANK | LINED | GRID | DOTS
+  data      String   @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  attempt Attempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
+  @@unique([attemptId, position])
+  @@index([attemptId])
+}
+
+// Histórico de cronômetro: cada intervalo em que o relógio esteve rodando.
+model TimerSegment {
+  id        String    @id @default(cuid())
+  attemptId String
+  startedAt DateTime
+  endedAt   DateTime?
+
+  attempt Attempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
+  @@index([attemptId])
+}
+
+model Lesson {
+  id              String    @id @default(cuid())
+  title           String
+  subjectId       String?
+  topicId         String?
+  subtopicId      String?
+  studiedOn       String // YYYY-MM-DD (data local, sem fuso)
+  summaryHtml     String    @default("")
+  notesHtml       String    @default("")
+  keyConceptsHtml String    @default("")
+  studyMinutes    Int?
+  isDemo          Boolean   @default(false)
+  deletedAt       DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  subject  Subject? @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+  topic    Topic?   @relation("LessonTopic", fields: [topicId], references: [id], onDelete: SetNull)
+  subtopic Topic?   @relation("LessonSubtopic", fields: [subtopicId], references: [id], onDelete: SetNull)
+
+  reviews       Review[]
+  studySessions StudySession[]
+  formulas      LessonFormula[]
+  tags          LessonTag[]
+  attachments   Attachment[]
+
+  @@index([deletedAt])
+}
+
+model LessonFormula {
+  lessonId  String
+  formulaId String
+  lesson    Lesson  @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  formula   Formula @relation(fields: [formulaId], references: [id], onDelete: Cascade)
+
+  @@id([lessonId, formulaId])
+}
+
+model LessonTag {
+  lessonId String
+  tagId    String
+  lesson   Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  tag      Tag    @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([lessonId, tagId])
+}
+
+// Revisão espaçada. "Atrasada" é derivada (pendente/reagendada com data < hoje).
+model Review {
+  id              String    @id @default(cuid())
+  lessonId        String
+  stage           String // D1 | D7 | D30
+  originalDate    String // data calculada a partir do estudo
+  scheduledDate   String // data atual (muda ao reagendar)
+  status          String    @default("PENDING") // PENDING | DONE | RESCHEDULED
+  completedAt     DateTime?
+  completedOn     String?
+  recalledNotes   String    @default("")
+  difficultyNote  String    @default("")
+  rating          String? // EASY | OK | HARD
+  rescheduleCount Int       @default(0)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@unique([lessonId, stage])
+  @@index([scheduledDate])
+}
+
+model Attachment {
+  id           String   @id @default(cuid())
+  storedName   String   @unique
+  originalName String
+  mime         String
+  size         Int
+  questionId   String?
+  attemptId    String?
+  lessonId     String?
+  createdAt    DateTime @default(now())
+
+  question Question? @relation(fields: [questionId], references: [id], onDelete: SetNull)
+  attempt  Attempt?  @relation(fields: [attemptId], references: [id], onDelete: SetNull)
+  lesson   Lesson?   @relation(fields: [lessonId], references: [id], onDelete: SetNull)
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  dedupeKey String   @unique
+  type      String
+  title     String
+  body      String   @default("")
+  href      String?
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model Preference {
+  key   String @id
+  value String
+}
+
+// ---------- Cronograma semanal de estudos (módulo independente) ----------
+// Datas "YYYY-MM-DD" e horas "HH:MM" como texto (sem fuso), igual ao restante do app.
+model StudyWeek {
+  id         String   @id @default(cuid())
+  name       String
+  number     Int? // ex.: 1 (de `total`)
+  total      Int? // ex.: 42
+  startDate  String
+  endDate    String
+  notes      String   @default("") // observações gerais
+  reflection String   @default("") // dificuldades, reforços, metas e ajustes da semana
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  sessions StudySession[]
+
+  @@index([startDate])
+}
+
+model StudySession {
+  id              String    @id @default(cuid())
+  weekId          String
+  date            String
+  startTime       String // HH:MM
+  endTime         String // HH:MM
+  subjectLabel    String // nome exibido (ex.: "Interpretação de texto")
+  subjectId       String? // vínculo com a matéria existente (nunca duplica matérias)
+  topicId         String?
+  teacher         String    @default("")
+  mainTopic       String    @default("") // assunto principal
+  activityType    String    @default("CLASS") // CLASS | CLASS_EXERCISES | EXERCISES | REVIEW | MOCK | ESSAY
+  status          String    @default("PENDING") // PENDING | IN_PROGRESS | DONE | SKIPPED
+  notes           String    @default("")
+  isRecovery      Boolean   @default(false) // sessão de recuperação (reprogramada/duplicada)
+  originSessionId String? // sessão original preservada no histórico
+  movedAt         DateTime? // quando preenchido, a sessão foi reprogramada (continua no histórico)
+  lessonId        String? // aula registrada a partir desta sessão (as revisões vêm do módulo de revisões)
+  position        Int       @default(0)
+  completedAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  week    StudyWeek      @relation(fields: [weekId], references: [id], onDelete: Cascade)
+  subject Subject?       @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+  topic   Topic?         @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  lesson  Lesson?        @relation(fields: [lessonId], references: [id], onDelete: SetNull)
+  origin  StudySession?  @relation("SessionOrigin", fields: [originSessionId], references: [id], onDelete: SetNull)
+  copies  StudySession[] @relation("SessionOrigin")
+  items   StudyItem[]
+
+  @@index([weekId])
+  @@index([date])
+}
+
+model StudyItem {
+  id          String    @id @default(cuid())
+  sessionId   String
+  title       String
+  teacher     String    @default("")
+  notes       String    @default("")
+  status      String    @default("PENDING") // PENDING | IN_PROGRESS | DONE | SKIPPED
+  position    Int       @default(0)
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  session StudySession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
+}
+
+// ---------- Revisão de vocabulário (flashcards com repetição espaçada, estilo FSRS) ----------
+// Parâmetros do algoritmo ficam no próprio card; o histórico é preservado ao editar o conteúdo.
+model VocabCard {
+  id             String    @id @default(cuid())
+  front          String // palavra ou expressão
+  frontKey       String    @unique // front normalizado (sem acentos/caixa) — evita duplicidade
+  meaning        String
+  example        String    @default("")
+  synonyms       String    @default("")
+  antonyms       String    @default("")
+  notes          String    @default("")
+  // Estado de aprendizagem (ver src/lib/srs.ts)
+  state          String    @default("NEW") // NEW | LEARNING | REVIEW | RELEARNING
+  stability      Float     @default(0)
+  difficulty     Float     @default(0)
+  step           Int       @default(0)
+  reps           Int       @default(0)
+  lapses         Int       @default(0)
+  hardCount      Int       @default(0) // avaliações "Difícil"
+  easyCount      Int       @default(0) // avaliações "Fácil"
+  intervalDays   Int       @default(0)
+  lastReviewAt   DateTime?
+  lastReviewDate String? // YYYY-MM-DD local
+  dueAt          DateTime? // instante da próxima revisão
+  dueDate        String? // YYYY-MM-DD local da próxima revisão
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  reviews VocabReview[]
+
+  @@index([state])
+  @@index([dueDate])
+}
+
+model VocabReview {
+  id               String   @id @default(cuid())
+  cardId           String
+  rating           Int // 1 Difícil · 2 Médio · 3 Bom · 4 Fácil
+  reviewedAt       DateTime @default(now())
+  reviewedOn       String // YYYY-MM-DD local
+  stateBefore      String
+  stateAfter       String
+  elapsedDays      Int      @default(0)
+  scheduledDays    Int      @default(0)
+  scheduledMinutes Int      @default(0)
+  stabilityBefore  Float    @default(0)
+  stabilityAfter   Float    @default(0)
+  difficultyAfter  Float    @default(0)
+  durationMs       Int?
+
+  card VocabCard @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
+  @@index([cardId])
+  @@index([reviewedOn])
+}

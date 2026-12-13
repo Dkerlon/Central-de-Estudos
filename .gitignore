@@ -1,0 +1,15 @@
+node_modules
+.next
+.env
+data/uploads/*
+!data/uploads/.gitkeep
+prisma/*.db
+prisma/*.db-journal
+*.tsbuildinfo
+prisma/test.db*
+
+# logs e artefatos locais
+data/*.log
+.next-*/
+prisma/verify.db*
+.claude/
