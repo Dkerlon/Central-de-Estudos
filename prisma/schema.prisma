@@ -88,6 +88,7 @@ model Question {
   formulas    QuestionFormula[]
   tags        QuestionTag[]
   attachments Attachment[]
+  simulados   SimuladoQuestion[]
 
   @@index([subjectId])
   @@index([deletedAt])
@@ -450,4 +451,38 @@ model VocabReview {
 
   @@index([cardId])
   @@index([reviewedOn])
+}
+
+// ---------- Simulados semanais gerados pelo Claude (CLI local) ----------
+// As questões geradas viram `Question` normais (resolver, cronômetro, caderno e estatísticas já funcionam).
+model Simulado {
+  id          String   @id @default(cuid())
+  weekStart   String // domingo (YYYY-MM-DD)
+  weekEnd     String // sábado (YYYY-MM-DD)
+  scope       String   @default("WEEK") // WEEK | ALL
+  title       String
+  status      String   @default("GENERATING") // GENERATING | READY | FAILED
+  error       String   @default("")
+  model       String   @default("")
+  effort      String   @default("")
+  total       Int      @default(0) // quantidade pretendida
+  done        Int      @default(0) // quantidade já gerada
+  lessonCount Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  questions SimuladoQuestion[]
+
+  @@index([weekStart])
+}
+
+model SimuladoQuestion {
+  simuladoId String
+  questionId String
+  position   Int
+  simulado   Simulado @relation(fields: [simuladoId], references: [id], onDelete: Cascade)
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@id([simuladoId, questionId])
+  @@index([questionId])
 }

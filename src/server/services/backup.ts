@@ -12,6 +12,8 @@ const TABLES: TableDef[] = [
   { key: 'questions', model: 'question', dates: ['createdAt', 'updatedAt', 'deletedAt'] },
   { key: 'questionOptions', model: 'questionOption', dates: [] },
   { key: 'questionTags', model: 'questionTag', dates: [] },
+  { key: 'simulados', model: 'simulado', dates: ['createdAt', 'updatedAt'] },
+  { key: 'simuladoQuestions', model: 'simuladoQuestion', dates: [] },
   { key: 'formulas', model: 'formula', dates: ['createdAt', 'updatedAt', 'deletedAt'] },
   { key: 'questionFormulas', model: 'questionFormula', dates: ['createdAt'] },
   { key: 'formulaTags', model: 'formulaTag', dates: [] },

@@ -19,6 +19,7 @@ const NAV = [
   { href: '/', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/questoes', label: 'Questões', icon: NotebookPen },
   { href: '/cronograma', label: 'Cronograma Semanal', icon: CalendarRange },
+  { href: '/simulados', label: 'Simulados', icon: ClipboardList },
   { href: '/formulas', label: 'Fórmulas e macetes', icon: Sigma },
   { href: '/revisoes', label: 'Revisões', icon: RotateCw, badge: 'reviews' as const },
   { href: '/vocabulario', label: 'Revisão de Vocabulário', icon: Languages, badge: 'vocab' as const },
@@ -48,10 +49,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
         <VocabFab />
         <AiChat />
+        <AutoSimulado />
         <Toaster position="bottom-right" offset={{ bottom: 84, right: 24 }} mobileOffset={{ bottom: 84, right: 16 }} richColors closeButton toastOptions={{ style: { fontFamily: 'inherit' } }} />
       </ConfirmProvider>
     </SWRConfig>
   );
+}
+
+/** Ao abrir o app, gera sozinho o simulado da semana que terminou (uma checagem por dia por aba; o servidor é idempotente). */
+function AutoSimulado() {
+  const router = useRouter();
+  React.useEffect(() => {
+    const today = todayLocal();
+    try { if (sessionStorage.getItem('auto-simulado') === today) return; sessionStorage.setItem('auto-simulado', today); } catch { /* ignore */ }
+    api<{ started: boolean; id?: string }>('/api/simulados/auto', { method: 'POST', body: {} })
+      .then((r) => { if (r.started && r.id) toast('Gerando o simulado da semana passada…', { description: 'Leva alguns minutos. Você pode continuar usando o app.', action: { label: 'Acompanhar', onClick: () => router.push(`/simulados/${r.id}`) } }); })
+      .catch(() => undefined);
+  }, [router]);
+  return null;
 }
 
 function ThemeSync() {
