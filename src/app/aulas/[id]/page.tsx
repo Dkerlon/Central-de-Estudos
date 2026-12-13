@@ -10,6 +10,7 @@ import { REVIEW_RATINGS, label } from '@/lib/constants';
 import type { LessonDetail, ReviewItem } from '@/lib/types';
 import { Badge, Button, Card, ErrorState, PageHeader, Skeleton, SubjectBadge, useConfirm } from '@/components/ui';
 import { RichView } from '@/components/editor';
+import { ImproveLessonField } from '@/components/ai-improve';
 import { FormulaCard } from '@/components/formula-card';
 import { RescheduleDialog, StageBadge, StatusBadge } from '@/components/review-bits';
 
@@ -17,7 +18,7 @@ export default function LessonPage({ params }: { params: Promise<{ id: string }>
   const { id } = React.use(params);
   const router = useRouter();
   const confirm = useConfirm();
-  const { data: l, error } = useApi<LessonDetail>(`/api/lessons/${id}`);
+  const { data: l, error, mutate: mutateLesson } = useApi<LessonDetail>(`/api/lessons/${id}`);
   const { data: reviews, mutate } = useApi<ReviewItem[]>(`/api/reviews?lessonId=${id}`);
   const [resched, setResched] = React.useState<ReviewItem | null>(null);
   if (error) return <ErrorState message={error.message} />;
@@ -52,12 +53,12 @@ export default function LessonPage({ params }: { params: Promise<{ id: string }>
       />
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_330px]">
         <div className="space-y-5">
-          <Card className="p-5"><h2 className="mb-2 text-[13px] font-semibold text-muted uppercase">Resumo</h2><RichView html={l.summaryHtml} empty={<p className="text-muted">Sem resumo.</p>} /></Card>
-          {l.notesHtml && <Card className="p-5"><h2 className="mb-2 text-[13px] font-semibold text-muted uppercase">Anotações pessoais</h2><RichView html={l.notesHtml} /></Card>}
+          <Card className="p-5"><h2 className="mb-2 text-[13px] font-semibold text-muted uppercase">Resumo</h2><RichView html={l.summaryHtml} empty={<p className="text-muted">Sem resumo.</p>} />{l.summaryHtml && <div className="mt-3"><ImproveLessonField lessonId={l.id} field="summaryHtml" current={l.summaryHtml} onSaved={() => mutateLesson()} /></div>}</Card>
+          {l.notesHtml && <Card className="p-5"><h2 className="mb-2 text-[13px] font-semibold text-muted uppercase">Anotações pessoais</h2><RichView html={l.notesHtml} /><div className="mt-3"><ImproveLessonField lessonId={l.id} field="notesHtml" current={l.notesHtml} onSaved={() => mutateLesson()} /></div></Card>}
           {(l.keyConceptsHtml || l.formulas.length > 0) && (
             <Card className="space-y-3 p-5">
               <h2 className="text-[13px] font-semibold text-muted uppercase">Fórmulas e conceitos importantes</h2>
-              {l.keyConceptsHtml && <><RichView html={l.keyConceptsHtml} /></>}
+              {l.keyConceptsHtml && <><RichView html={l.keyConceptsHtml} /><div className="mt-3"><ImproveLessonField lessonId={l.id} field="keyConceptsHtml" current={l.keyConceptsHtml} onSaved={() => mutateLesson()} /></div></>}
               {l.formulas.map((f) => <FormulaCard key={f.id} formula={{ ...f, tags: [], questions: [], questionCount: 0 }} compact />)}
             </Card>
           )}

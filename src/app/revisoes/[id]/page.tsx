@@ -13,6 +13,7 @@ import { Button, Card, ErrorState, Field, PageHeader, Skeleton, SubjectBadge, Te
 import { RichView } from '@/components/editor';
 import { FormulaCard } from '@/components/formula-card';
 import { RescheduleDialog, StageBadge, StatusBadge } from '@/components/review-bits';
+import { ImproveLessonField, ImproveWithClaude } from '@/components/ai-improve';
 
 type ReviewFull = Omit<ReviewItem, 'lesson'> & { lesson: ReviewItem['lesson'] & { summaryHtml: string; notesHtml: string; keyConceptsHtml: string; formulas: FormulaItem[] } };
 
@@ -83,12 +84,12 @@ export default function ReviewFlowPage({ params }: { params: Promise<{ id: strin
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
         <div className="space-y-4">
-          <Card className="p-5"><h2 className="mb-2 text-[12px] font-semibold tracking-wide text-muted uppercase">Resumo da aula</h2><RichView html={r.lesson.summaryHtml} empty={<p className="text-muted">Esta aula não tem resumo.</p>} /></Card>
-          {r.lesson.notesHtml && <Card className="p-5"><h2 className="mb-2 text-[12px] font-semibold tracking-wide text-muted uppercase">Anotações</h2><RichView html={r.lesson.notesHtml} /></Card>}
+          <Card className="p-5"><h2 className="mb-2 text-[12px] font-semibold tracking-wide text-muted uppercase">Resumo da aula</h2><RichView html={r.lesson.summaryHtml} empty={<p className="text-muted">Esta aula não tem resumo.</p>} />{r.lesson.summaryHtml && <div className="mt-3"><ImproveLessonField lessonId={r.lessonId} field="summaryHtml" current={r.lesson.summaryHtml} onSaved={() => mutate()} /></div>}</Card>
+          {r.lesson.notesHtml && <Card className="p-5"><h2 className="mb-2 text-[12px] font-semibold tracking-wide text-muted uppercase">Anotações</h2><RichView html={r.lesson.notesHtml} /><div className="mt-3"><ImproveLessonField lessonId={r.lessonId} field="notesHtml" current={r.lesson.notesHtml} onSaved={() => mutate()} /></div></Card>}
           {(r.lesson.keyConceptsHtml || r.lesson.formulas.length > 0) && (
             <Card className="space-y-3 p-5">
               <h2 className="text-[12px] font-semibold tracking-wide text-muted uppercase">Fórmulas e conceitos</h2>
-              {r.lesson.keyConceptsHtml && <RichView html={r.lesson.keyConceptsHtml} />}
+              {r.lesson.keyConceptsHtml && <><RichView html={r.lesson.keyConceptsHtml} /><ImproveLessonField lessonId={r.lessonId} field="keyConceptsHtml" current={r.lesson.keyConceptsHtml} onSaved={() => mutate()} /></>}
               {r.lesson.formulas.map((f) => <FormulaCard key={f.id} formula={{ ...f, tags: [], questions: [], questionCount: 0, subject: null, topic: null }} compact />)}
             </Card>
           )}
@@ -97,8 +98,8 @@ export default function ReviewFlowPage({ params }: { params: Promise<{ id: strin
         <aside>
           <Card className="sticky top-20 space-y-4 p-5">
             <h2 className="text-[15px] font-semibold">{done ? 'Revisão concluída' : 'Como foi a revisão?'}</h2>
-            <Field label="O que você lembrou"><Textarea rows={4} value={recalled} onChange={(e) => setRecalled(e.target.value)} placeholder="Antes de reler, escreva com suas palavras o que se lembra…" /></Field>
-            <Field label="Dificuldades"><Textarea rows={3} value={difficulty} onChange={(e) => setDifficulty(e.target.value)} placeholder="O que esqueceu ou confundiu?" /></Field>
+            <Field label="O que você lembrou"><Textarea rows={4} value={recalled} onChange={(e) => setRecalled(e.target.value)} placeholder="Antes de reler, escreva com suas palavras o que se lembra…" /><div className="mt-2"><ImproveWithClaude reviewId={id} field="recalledNotes" value={recalled} onApply={setRecalled} /></div></Field>
+            <Field label="Dificuldades"><Textarea rows={3} value={difficulty} onChange={(e) => setDifficulty(e.target.value)} placeholder="O que esqueceu ou confundiu?" /><div className="mt-2"><ImproveWithClaude reviewId={id} field="difficultyNote" value={difficulty} onApply={setDifficulty} /></div></Field>
             <Field label="Avaliação" required>
               <div className="grid gap-1.5">
                 {REVIEW_RATINGS.map((o) => (
