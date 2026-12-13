@@ -58,3 +58,14 @@ Usa um banco isolado (`prisma/test.db`, recriado a cada execução) e cobre: cá
 - Cards e histórico ficam em `VocabCard`/`VocabReview` (Prisma) e entram no backup. Editar um card nunca apaga o histórico.
 - Configurações em **Configurações → Revisão de vocabulário** (limite por sessão, horário preferencial, botão flutuante, frequência, animações).
 - Após atualizar: `npm run db:migrate` (aplica a migração `vocab`) e reinicie o servidor.
+
+## Integração com o Claude (CLI local)
+
+O app chama o **Claude CLI instalado no PC** (`claude -p`, sem chave de API; usa a sua assinatura). Código em `src/server/ai/`.
+Cada chamada é isolada (sem skills/MCPs/plugins seus, sem ferramentas nativas) para custar ~1 mil tokens em vez de ~180 mil.
+
+- **Chat** (botão “Claude” no topo ou **Ctrl J**): escolhe modelo (Haiku/Sonnet/Opus) e esforço (baixo→máximo), lê a tela atual (texto visível + trecho selecionado) e, se ligado, consulta seus dados por um **servidor MCP somente leitura** (`scripts/mcp-central.mjs`). A conversa continua entre mensagens (`--resume`).
+- **Melhorar revisão**: em `/revisoes/[id]`, “Melhorar com Claude” reorganiza o que você escreveu em tópicos curtos, mantendo suas palavras, e aponta lacunas em relação ao resumo. É uma proposta: nada é gravado até você aceitar (funciona também com a revisão concluída).
+- **Simulados** (`/simulados`): questões estilo ENEM (texto-base, 5 alternativas, gabarito, justificativa) a partir das aulas da semana (domingo a sábado). Ao abrir o app depois que a semana termina, o da semana anterior é gerado sozinho (desligue em Configurações). As questões viram `Question` normais (cronômetro, caderno e estatísticas funcionam).
+- Para registrar o MCP no seu próprio Claude: `claude mcp add central -- node D:/Desenvolvimento/WQ/scripts/mcp-central.mjs`.
+- Após atualizar: `npm run db:migrate`, `npm run build` e reinicie o servidor. Variável opcional `CLAUDE_BIN` aponta para outro executável do CLI.
