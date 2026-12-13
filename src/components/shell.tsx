@@ -10,6 +10,7 @@ import { api, qsOf, refreshAll, useApi } from '@/lib/api';
 import { applyTheme, useSettings } from '@/lib/settings';
 import { ConfirmProvider, Badge, MenuItem, Popover, Spinner } from './ui';
 import { VocabFab } from './vocab-fab';
+import { AiChat } from './ai-chat';
 import { toast } from 'sonner';
 import { todayLocal } from '@/lib/dates';
 import type { VocabSummary } from '@/lib/vocab';
@@ -46,6 +47,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
         <VocabFab />
+        <AiChat />
         <Toaster position="bottom-right" offset={{ bottom: 84, right: 24 }} mobileOffset={{ bottom: 84, right: 16 }} richColors closeButton toastOptions={{ style: { fontFamily: 'inherit' } }} />
       </ConfirmProvider>
     </SWRConfig>
@@ -107,6 +109,7 @@ function Header({ onMenu }: { onMenu: () => void }) {
       <button className="rounded-md p-1.5 text-muted hover:bg-subtle lg:hidden" onClick={onMenu} aria-label="Abrir menu"><Menu className="h-5 w-5" /></button>
       <GlobalSearch />
       <div className="ml-auto flex items-center gap-1.5">
+        <button onClick={() => window.dispatchEvent(new Event('ai-chat:toggle'))} aria-label="Conversar com o Claude (Ctrl J)" title="Conversar com o Claude (Ctrl J)" className="flex h-9 items-center gap-1.5 rounded-lg border border-border px-2.5 text-[13px] font-medium text-primary hover:bg-primary-soft"><Sparkles className="h-4 w-4" /><span className="hidden sm:inline">Claude</span></button>
         <QuickCreate />
         <Notifications />
         <ProfileMenu />
