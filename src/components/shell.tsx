@@ -2,7 +2,7 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Bell, BookMarked, CalendarDays, CalendarRange, ChartColumn, Check, GraduationCap, LayoutDashboard, Languages, Library, Menu, Moon, NotebookPen, Plus, RotateCw, Search, Settings as SettingsIcon, Sigma, Sun, X, FileText, CheckCheck, Trash2, ClipboardList, Sparkles } from 'lucide-react';
+import { Bell, Layers, BookMarked, CalendarDays, CalendarRange, ChartColumn, Check, GraduationCap, LayoutDashboard, Languages, Library, Menu, Moon, NotebookPen, Plus, RotateCw, Search, Settings as SettingsIcon, Sigma, Sun, X, FileText, CheckCheck, Trash2, ClipboardList, Sparkles, PenLine, Flame } from 'lucide-react';
 import { SWRConfig } from 'swr';
 import { Toaster } from 'sonner';
 import { cn } from '@/lib/utils';
@@ -13,19 +13,22 @@ import { VocabFab } from './vocab-fab';
 import { AiChat } from './ai-chat';
 import { toast } from 'sonner';
 import { todayLocal } from '@/lib/dates';
-import type { VocabSummary } from '@/lib/vocab';
+import type { FcSummary } from '@/lib/flashcards';
 
 const NAV = [
   { href: '/', label: 'Dashboard', icon: LayoutDashboard },
+  { href: '/treino', label: 'Treino do dia', icon: Flame, badge: 'treino' as const },
   { href: '/questoes', label: 'Questões', icon: NotebookPen },
   { href: '/cronograma', label: 'Cronograma Semanal', icon: CalendarRange },
   { href: '/simulados', label: 'Simulados', icon: ClipboardList },
+  { href: '/redacao', label: 'Redação', icon: PenLine },
   { href: '/formulas', label: 'Fórmulas e macetes', icon: Sigma },
   { href: '/revisoes', label: 'Revisões', icon: RotateCw, badge: 'reviews' as const },
-  { href: '/vocabulario', label: 'Revisão de Vocabulário', icon: Languages, badge: 'vocab' as const },
+  { href: '/flashcards', label: 'Flashcards', icon: Layers, badge: 'vocab' as const },
   { href: '/calendario', label: 'Calendário', icon: CalendarDays },
   { href: '/materias', label: 'Matérias e assuntos', icon: Library },
   { href: '/estatisticas', label: 'Estatísticas', icon: ChartColumn },
+  { href: '/relatorio', label: 'Relatório semanal', icon: FileText },
   { href: '/configuracoes', label: 'Configurações', icon: SettingsIcon },
 ];
 
@@ -66,6 +69,11 @@ function AutoSimulado() {
       .then((r) => { if (r.started && r.id) toast('Gerando o simulado da semana passada…', { description: 'Leva alguns minutos. Você pode continuar usando o app.', action: { label: 'Acompanhar', onClick: () => router.push(`/simulados/${r.id}`) } }); })
       .catch(() => undefined);
   }, [router]);
+  React.useEffect(() => {
+    const today = todayLocal();
+    try { if (sessionStorage.getItem('auto-report') === today) return; sessionStorage.setItem('auto-report', today); } catch { /* ignore */ }
+    api<{ started: boolean }>('/api/reports/auto', { method: 'POST', body: {} }).then((r) => { if (r.started) toast('Relatório da semana passada pronto.', { action: { label: 'Abrir', onClick: () => router.push('/relatorio') } }); }).catch(() => undefined);
+  }, [router]);
   return null;
 }
 
@@ -88,8 +96,9 @@ function ThemeSync() {
 function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
   const pathname = usePathname();
   const { data: stats } = useApi<{ cards: { reviewsDueToday: number; reviewsOverdue: number } }>('/api/stats');
-  const { data: vocab } = useApi<VocabSummary>('/api/vocab/summary', { refreshInterval: 60000 });
-  const badges = { reviews: (stats?.cards.reviewsDueToday ?? 0) + (stats?.cards.reviewsOverdue ?? 0), vocab: vocab?.pending ?? 0 };
+  const { data: vocab } = useApi<FcSummary>('/api/flashcards/summary', { refreshInterval: 60000 });
+  const { data: treino } = useApi<{ total: number }>('/api/treino', { refreshInterval: 120000 });
+  const badges = { treino: treino?.total ?? 0, reviews: (stats?.cards.reviewsDueToday ?? 0) + (stats?.cards.reviewsOverdue ?? 0), vocab: vocab?.pending ?? 0 };
   return (
     <aside className={cn('fixed inset-y-0 left-0 z-40 flex w-[248px] flex-col border-r border-border bg-card transition-transform lg:translate-x-0', open ? 'translate-x-0' : '-translate-x-full')}>
       <div className="flex h-14 items-center justify-between px-4">
@@ -142,7 +151,8 @@ function QuickCreate() {
           <MenuItem icon={NotebookPen} onClick={() => { close(); router.push('/questoes/nova'); }}>Nova questão</MenuItem>
           <MenuItem icon={RotateCw} onClick={() => { close(); router.push('/aulas/nova'); }}>Registrar aula</MenuItem>
           <MenuItem icon={Sigma} onClick={() => { close(); router.push('/formulas?novo=1'); }}>Nova fórmula ou macete</MenuItem>
-          <MenuItem icon={Languages} onClick={() => { close(); router.push('/vocabulario?novo=1'); }}>Novo card de vocabulário</MenuItem>
+          <MenuItem icon={Languages} onClick={() => { close(); router.push('/flashcards?novo=vocab'); }}>Nova palavra de vocabulário</MenuItem>
+          <MenuItem icon={Layers} onClick={() => { close(); router.push('/flashcards?novo=teoria'); }}>Novo flashcard</MenuItem>
         </>
       )}
     </Popover>

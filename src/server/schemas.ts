@@ -206,3 +206,103 @@ export const vocabReviewSchema = z.object({
   expectedReps: z.number().int().min(0).optional(), // detecta envio duplicado/desatualizado
   durationMs: z.number().int().min(0).max(3_600_000).optional(),
 });
+
+/* ---------- Flashcards ---------- */
+const fcText = (max: number) => z.string().trim().max(max).optional().default('');
+export const flashcardSchema = z.object({
+  category: z.enum(['VOCAB', 'THEORY']).default('THEORY'),
+  front: z.string().trim().min(1, 'Preencha a frente do cartão.').max(2000),
+  back: z.string().trim().min(1, 'Preencha o verso do cartão.').max(6000),
+  context: fcText(2000),
+  example: fcText(2000),
+  synonyms: fcText(500),
+  antonyms: fcText(500),
+  notes: fcText(3000),
+  level: z.enum(['EASY', 'MEDIUM', 'HARD']).nullish().transform((v) => v ?? null),
+  subjectId: optId,
+  topicId: optId,
+  subtopicId: optId,
+  lessonId: optId,
+  deckId: optId,
+  tags: tagNames,
+});
+export type FlashcardInput = z.infer<typeof flashcardSchema>;
+
+export const deckSchema = z.object({
+  name: z.string().trim().min(1, 'Informe o nome do baralho.').max(120),
+  description: z.string().trim().max(500).default(''),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Cor inválida.').default('#6366f1'),
+  subjectId: optId,
+  topicId: optId,
+  lessonId: optId,
+});
+export type DeckInput = z.infer<typeof deckSchema>;
+
+export const fcSessionSchema = z.object({
+  mode: z.enum(['all', 'due', 'new', 'hard']).default('all'),
+  category: z.enum(['VOCAB', 'THEORY']).nullish().transform((v) => v ?? undefined),
+  subjectId: optId,
+  topicId: optId,
+  lessonId: optId,
+  deckId: optId,
+  limit: z.number().int().min(1).max(500).default(20),
+});
+export type FcSessionInput = z.infer<typeof fcSessionSchema>;
+
+export const fcReviewSchema = vocabReviewSchema.extend({ sessionId: z.string().min(1).optional() });
+
+export const fcGenerateSchema = z.object({
+  category: z.enum(['VOCAB', 'THEORY']).default('THEORY'),
+  count: z.number().int().min(1).max(40).default(10),
+  instructions: z.string().trim().max(4000).default(''),
+  topics: z.array(z.string().trim().min(1).max(300)).max(30).default([]),
+  lessonIds: z.array(z.string().min(1)).max(30).default([]),
+  subjectId: optId,
+  topicId: optId,
+  deckId: optId,
+  model: z.enum(['haiku', 'sonnet', 'opus']).default('sonnet'),
+  effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).default('medium'),
+});
+export type FcGenerateInput = z.infer<typeof fcGenerateSchema>;
+
+const genCard = z.object({
+  id: z.string().min(1).max(60),
+  front: z.string().trim().min(1).max(2000),
+  back: z.string().trim().min(1).max(6000),
+  context: fcText(2000), example: fcText(2000), synonyms: fcText(500), antonyms: fcText(500), notes: fcText(3000),
+  topic: fcText(300),
+  lessonId: z.string().nullish().transform((v) => v || null),
+});
+export const fcDraftSchema = z.object({ cards: z.array(genCard).max(80) });
+export const fcApproveSchema = z.object({
+  cards: z.array(genCard).min(1, 'Selecione ao menos um cartão.').max(80),
+  deckId: optId,
+  subjectId: optId,
+  topicId: optId,
+  tags: tagNames,
+});
+export const fcRegenSchema = z.object({ cardId: z.string().min(1), hint: z.string().trim().max(500).default('') });
+
+export const fcImportSchema = z.object({
+  format: z.enum(['json', 'csv', 'lines']),
+  content: z.string().min(1, 'Cole ou envie o conteúdo para importar.').max(5_000_000),
+  category: z.enum(['VOCAB', 'THEORY']).optional(), // padrão para linhas sem categoria
+  dryRun: z.boolean().default(false),
+  deckId: optId,
+  subjectId: optId,
+});
+
+export const essaySchema = z.object({
+  title: z.string().trim().min(1, 'Informe o tema da redação.').max(300),
+  textBody: z.string().max(30000).default(''),
+  writtenOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  minutes: z.number().int().min(1).max(600).nullish().transform((v) => v ?? null),
+});
+
+export const repSchema = z.object({
+  kind: z.enum(['QUOTE', 'DATA', 'EVENT', 'WORK', 'OTHER']).default('OTHER'),
+  content: z.string().trim().min(1, 'Escreva o repertório.').max(3000),
+  source: z.string().trim().max(300).default(''),
+  themes: z.string().trim().max(300).default(''),
+  notes: z.string().trim().max(2000).default(''),
+});

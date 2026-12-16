@@ -29,8 +29,16 @@ const TABLES: TableDef[] = [
   { key: 'studyItems', model: 'studyItem', dates: ['completedAt', 'createdAt', 'updatedAt'] },
   { key: 'attachments', model: 'attachment', dates: ['createdAt'] },
   { key: 'notifications', model: 'notification', dates: ['createdAt'] },
-  { key: 'vocabCards', model: 'vocabCard', dates: ['lastReviewAt', 'dueAt', 'createdAt', 'updatedAt'] },
-  { key: 'vocabReviews', model: 'vocabReview', dates: ['reviewedAt'] },
+  // Flashcards (módulo unificado). As chaves 'vocabCards'/'vocabReviews' são mantidas para ler backups antigos.
+  { key: 'decks', model: 'deck', dates: ['createdAt', 'updatedAt'] },
+  { key: 'flashcardGenerations', model: 'flashcardGeneration', dates: ['createdAt', 'updatedAt', 'finishedAt'] },
+  { key: 'vocabCards', model: 'flashcard', dates: ['lastReviewAt', 'dueAt', 'createdAt', 'updatedAt'] },
+  { key: 'flashcardTags', model: 'flashcardTag', dates: [] },
+  { key: 'flashcardSessions', model: 'flashcardSession', dates: ['startedAt', 'finishedAt'] },
+  { key: 'vocabReviews', model: 'flashcardReview', dates: ['reviewedAt'] },
+  { key: 'essays', model: 'essay', dates: ['deletedAt', 'createdAt', 'updatedAt'] },
+  { key: 'repertoires', model: 'repertoire', dates: ['createdAt', 'updatedAt'] },
+  { key: 'weeklyReports', model: 'weeklyReport', dates: ['createdAt', 'updatedAt'] },
   { key: 'preferences', model: 'preference', dates: [] },
 ];
 
@@ -65,6 +73,13 @@ function revive(rows: Record<string, unknown>[], dates: string[]) {
   });
 }
 
+/** Backups anteriores ao módulo de Flashcards guardavam o verso do vocabulário em `meaning`. */
+function legacyCard(r: Record<string, unknown>) {
+  if (r.back !== undefined || r.meaning === undefined) return r;
+  const { meaning, ...rest } = r;
+  return { ...rest, back: meaning };
+}
+
 /** Sessões de origem antes das cópias (autorreferência originSessionId). */
 function byOrigin(rows: Record<string, unknown>[]) {
   const byId = new Map(rows.map((r) => [r.id as string, r]));
@@ -92,7 +107,7 @@ export async function restoreBackup(b: Backup) {
       const mm = (name: string): any => (tx as any)[name];
       for (const t of [...TABLES].reverse()) await mm(t.model).deleteMany();
       for (const t of TABLES) {
-        const rows = t.key === 'topics' ? topics : t.key === 'studySessions' ? byOrigin(b.data![t.key] ?? []) : b.data![t.key] ?? [];
+        const rows = t.key === 'topics' ? topics : t.key === 'studySessions' ? byOrigin(b.data![t.key] ?? []) : t.key === 'vocabCards' ? (b.data![t.key] ?? []).map(legacyCard) : b.data![t.key] ?? [];
         if (rows.length) await mm(t.model).createMany({ data: revive(rows, t.dates) });
       }
     },

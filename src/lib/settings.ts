@@ -17,9 +17,14 @@ export type Settings = {
   vocabFabMinutes: string;
   vocabMotion: 'normal' | 'reduced' | 'off';
   aiAutoSimulado: '0' | '1';
+  enemDate: string;
+  goalQuestionsWeek: string;
+  goalEssaysWeek: string;
+  goalLessonsWeek: string;
+  autoWeeklyReport: '0' | '1';
 };
 
-export const FALLBACK: Settings = { theme: 'system', density: 'comfortable', defaultQuestionView: 'list', calendarView: 'month', weekStart: '0', calendarShowDone: '1', timerAutoStart: '0', timerSlowMinutes: '5', autosaveSeconds: '2', vocabMaxPerSession: '20', vocabPreferredTime: '', vocabFab: '1', vocabFabMinutes: '15', vocabMotion: 'normal', aiAutoSimulado: '1' };
+export const FALLBACK: Settings = { theme: 'system', density: 'comfortable', defaultQuestionView: 'list', calendarView: 'month', weekStart: '0', calendarShowDone: '1', timerAutoStart: '0', timerSlowMinutes: '5', autosaveSeconds: '2', vocabMaxPerSession: '20', vocabPreferredTime: '', vocabFab: '1', vocabFabMinutes: '15', vocabMotion: 'normal', aiAutoSimulado: '1', enemDate: '2027-11-07', goalQuestionsWeek: '60', goalEssaysWeek: '3', goalLessonsWeek: '10', autoWeeklyReport: '1' };
 
 export function useSettings() {
   const { data, mutate } = useApi<Settings>('/api/settings');

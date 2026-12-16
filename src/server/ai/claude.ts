@@ -30,6 +30,8 @@ export type RunOpts = {
   resume?: string;
   /** Persiste a sessão em disco (necessário para `resume`). */
   persist?: boolean;
+  /** Arquivos (imagens, PDFs, textos) que o Claude pode ler com a ferramenta Read. Caminhos absolutos. */
+  files?: string[];
   /** Libera as ferramentas de leitura do MCP "central" (aulas, revisões, questões…). */
   data?: boolean;
   signal?: AbortSignal;
@@ -81,8 +83,10 @@ function ensureWorkDir() {
 
 /** Argumentos do CLI (função pura: testável sem executar nada). */
 export function buildArgs(o: RunOpts, stream: boolean, mcpFiles: { empty: string; central: string }): string[] {
-  const a = ['-p', '--model', o.model ?? 'sonnet', '--effort', o.effort ?? 'medium', '--tools', '', '--disable-slash-commands', '--setting-sources', '', '--strict-mcp-config', '--mcp-config', o.data ? mcpFiles.central : mcpFiles.empty, '--system-prompt', o.system];
-  if (o.data) a.push('--allowedTools', 'mcp__central');
+  const a = ['-p', '--model', o.model ?? 'sonnet', '--effort', o.effort ?? 'medium', '--tools', o.files?.length ? 'Read' : '', '--disable-slash-commands', '--setting-sources', '', '--strict-mcp-config', '--mcp-config', o.data ? mcpFiles.central : mcpFiles.empty, '--system-prompt', o.system];
+  const allowed = [o.data ? 'mcp__central' : '', o.files?.length ? 'Read' : ''].filter(Boolean);
+  if (allowed.length) a.push('--allowedTools', ...allowed);
+  if (o.files?.length) a.push('--add-dir', ...new Set(o.files.map((f) => path.dirname(f))));
   if (o.schema) a.push('--json-schema', JSON.stringify(o.schema));
   if (o.resume) a.push('--resume', o.resume);
   if (!o.persist && !o.resume) a.push('--no-session-persistence');
@@ -231,6 +235,30 @@ export async function cliStatus(): Promise<{ available: boolean; version: string
   });
   statusCache = { at: Date.now(), value };
   return value;
+}
+
+/** Verifica o login do CLI (`claude auth status`, JSON). Não gasta tokens e não expõe e-mail/credenciais. */
+export async function cliAuth(): Promise<{ loggedIn: boolean; method: string; error?: string }> {
+  return new Promise((res) => {
+    try {
+      const c = spawn(claudeBin(), ['auth', 'status'], { windowsHide: true });
+      let out = '';
+      const t = setTimeout(() => { c.kill(); res({ loggedIn: false, method: '', error: 'O Claude CLI não respondeu a tempo.' }); }, 20_000);
+      c.stdout.on('data', (d) => { out += String(d); });
+      c.on('error', () => { clearTimeout(t); res({ loggedIn: false, method: '', error: 'Claude CLI não encontrado.' }); });
+      c.on('close', () => {
+        clearTimeout(t);
+        try {
+          const j = JSON.parse(out.trim()) as { loggedIn?: boolean; authMethod?: string };
+          res(j.loggedIn ? { loggedIn: true, method: String(j.authMethod ?? '') } : { loggedIn: false, method: '', error: 'O Claude CLI não está logado. Abra um terminal e execute "claude" para entrar.' });
+        } catch {
+          res({ loggedIn: false, method: '', error: 'Não foi possível ler o estado de login do Claude CLI.' });
+        }
+      });
+    } catch {
+      res({ loggedIn: false, method: '', error: 'Claude CLI não encontrado.' });
+    }
+  });
 }
 
 export function parseModel(v: unknown, fallback: AiModel): AiModel {

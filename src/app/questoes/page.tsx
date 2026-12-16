@@ -55,7 +55,7 @@ function QuestionsInner() {
 
   return (
     <>
-      <PageHeader title="Questões" subtitle="Seu banco de questões e o histórico de resolução de cada uma." actions={<Link href="/questoes/nova"><Button variant="primary"><Plus className="h-4 w-4" /> Nova questão</Button></Link>} />
+      <PageHeader title="Questões" subtitle="Seu banco de questões e o histórico de resolução de cada uma." actions={<><Link href="/questoes/importar"><Button variant="outline">Importar com o Claude</Button></Link><Link href="/questoes/nova"><Button variant="primary"><Plus className="h-4 w-4" /> Nova questão</Button></Link></>} />
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <div className="relative min-w-[220px] flex-1">

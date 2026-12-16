@@ -23,6 +23,8 @@ model Subject {
   formulas      Formula[]
   lessons       Lesson[]
   studySessions StudySession[]
+  flashcards    Flashcard[]
+  decks         Deck[]
 }
 
 // Assuntos e subassuntos: hierarquia por parentId.
@@ -38,12 +40,15 @@ model Topic {
   parent   Topic?  @relation("TopicTree", fields: [parentId], references: [id], onDelete: Cascade)
   children Topic[] @relation("TopicTree")
 
-  questionsTopic    Question[]     @relation("QuestionTopic")
-  questionsSubtopic Question[]     @relation("QuestionSubtopic")
-  formulas          Formula[]
-  lessonsTopic      Lesson[]       @relation("LessonTopic")
-  lessonsSubtopic   Lesson[]       @relation("LessonSubtopic")
-  studySessions     StudySession[]
+  questionsTopic     Question[]     @relation("QuestionTopic")
+  questionsSubtopic  Question[]     @relation("QuestionSubtopic")
+  formulas           Formula[]
+  lessonsTopic       Lesson[]       @relation("LessonTopic")
+  lessonsSubtopic    Lesson[]       @relation("LessonSubtopic")
+  studySessions      StudySession[]
+  flashcardsTopic    Flashcard[]    @relation("FlashcardTopic")
+  flashcardsSubtopic Flashcard[]    @relation("FlashcardSubtopic")
+  decks              Deck[]
 
   @@index([subjectId])
 }
@@ -54,9 +59,10 @@ model Tag {
   color     String   @default("#64748b")
   createdAt DateTime @default(now())
 
-  questions QuestionTag[]
-  formulas  FormulaTag[]
-  lessons   LessonTag[]
+  questions  QuestionTag[]
+  formulas   FormulaTag[]
+  lessons    LessonTag[]
+  flashcards FlashcardTag[]
 }
 
 model Question {
@@ -249,6 +255,8 @@ model Lesson {
   formulas      LessonFormula[]
   tags          LessonTag[]
   attachments   Attachment[]
+  flashcards    Flashcard[]
+  decks         Deck[]
 
   @@index([deletedAt])
 }
@@ -397,17 +405,30 @@ model StudyItem {
   @@index([sessionId])
 }
 
-// ---------- Revisão de vocabulário (flashcards com repetição espaçada, estilo FSRS) ----------
-// Parâmetros do algoritmo ficam no próprio card; o histórico é preservado ao editar o conteúdo.
-model VocabCard {
+// ---------- Flashcards (vocabulário + conhecimentos teóricos) com repetição espaçada FSRS ----------
+// Modelo UNIFICADO: o antigo módulo de vocabulário virou a categoria VOCAB. As tabelas físicas continuam
+// "VocabCard"/"VocabReview" (@@map), então todo o histórico existente foi preservado sem cópia de dados.
+// O estado do algoritmo fica no próprio card; o histórico é preservado ao editar o conteúdo.
+// IMPORTANTE: independente das revisões D1/D7/D30 das aulas (modelo `Review`).
+model Flashcard {
   id             String    @id @default(cuid())
-  front          String // palavra ou expressão
-  frontKey       String    @unique // front normalizado (sem acentos/caixa) — evita duplicidade
-  meaning        String
+  category       String    @default("VOCAB") // VOCAB | THEORY
+  front          String // palavra/expressão (VOCAB) ou pergunta (THEORY)
+  frontKey       String // front normalizado (sem acentos/caixa) — detecta duplicidade
+  back           String    @map("meaning") // significado (VOCAB) ou resposta (THEORY)
+  context        String    @default("") // frase contextualizada em que a palavra aparece (VOCAB)
   example        String    @default("")
   synonyms       String    @default("")
   antonyms       String    @default("")
   notes          String    @default("")
+  level          String? // EASY | MEDIUM | HARD — dificuldade atribuída pelo autor (opcional)
+  source         String    @default("MANUAL") // MANUAL | CLAUDE | IMPORT
+  generationId   String?
+  subjectId      String?
+  topicId        String?
+  subtopicId     String?
+  lessonId       String?
+  deckId         String?
   // Estado de aprendizagem (ver src/lib/srs.ts)
   state          String    @default("NEW") // NEW | LEARNING | REVIEW | RELEARNING
   stability      Float     @default(0)
@@ -415,7 +436,7 @@ model VocabCard {
   step           Int       @default(0)
   reps           Int       @default(0)
   lapses         Int       @default(0)
-  hardCount      Int       @default(0) // avaliações "Difícil"
+  hardCount      Int       @default(0) // avaliações "Novamente"
   easyCount      Int       @default(0) // avaliações "Fácil"
   intervalDays   Int       @default(0)
   lastReviewAt   DateTime?
@@ -425,16 +446,29 @@ model VocabCard {
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
-  reviews VocabReview[]
+  subject    Subject?             @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+  topic      Topic?               @relation("FlashcardTopic", fields: [topicId], references: [id], onDelete: SetNull)
+  subtopic   Topic?               @relation("FlashcardSubtopic", fields: [subtopicId], references: [id], onDelete: SetNull)
+  lesson     Lesson?              @relation(fields: [lessonId], references: [id], onDelete: SetNull)
+  deck       Deck?                @relation(fields: [deckId], references: [id], onDelete: SetNull)
+  generation FlashcardGeneration? @relation(fields: [generationId], references: [id], onDelete: SetNull)
+  reviews    FlashcardReview[]
+  tags       FlashcardTag[]
 
+  @@index([category, frontKey])
   @@index([state])
   @@index([dueDate])
+  @@index([lessonId])
+  @@index([subjectId])
+  @@index([deckId])
+  @@map("VocabCard")
 }
 
-model VocabReview {
+model FlashcardReview {
   id               String   @id @default(cuid())
   cardId           String
-  rating           Int // 1 Difícil · 2 Médio · 3 Bom · 4 Fácil
+  sessionId        String?
+  rating           Int // 1 Novamente · 2 Difícil · 3 Bom · 4 Fácil
   reviewedAt       DateTime @default(now())
   reviewedOn       String // YYYY-MM-DD local
   stateBefore      String
@@ -447,10 +481,86 @@ model VocabReview {
   difficultyAfter  Float    @default(0)
   durationMs       Int?
 
-  card VocabCard @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  card    Flashcard         @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  session FlashcardSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
 
   @@index([cardId])
   @@index([reviewedOn])
+  @@index([sessionId])
+  @@map("VocabReview")
+}
+
+// Baralhos: agrupam cartões e podem se associar a matéria, assunto e aula.
+model Deck {
+  id          String   @id @default(cuid())
+  name        String
+  description String   @default("")
+  color       String   @default("#6366f1")
+  subjectId   String?
+  topicId     String?
+  lessonId    String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  subject  Subject?           @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+  topic    Topic?             @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  lesson   Lesson?            @relation(fields: [lessonId], references: [id], onDelete: SetNull)
+  cards    Flashcard[]
+  sessions FlashcardSession[]
+}
+
+model FlashcardTag {
+  flashcardId String
+  tagId       String
+  flashcard   Flashcard @relation(fields: [flashcardId], references: [id], onDelete: Cascade)
+  tag         Tag       @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([flashcardId, tagId])
+}
+
+// Sessão de estudo: o que foi pedido (filtros) e o resumo final.
+model FlashcardSession {
+  id         String    @id @default(cuid())
+  scopeLabel String    @default("Revisão geral")
+  filterJson String    @default("{}")
+  deckId     String?
+  limitCount Int       @default(20)
+  queued     Int       @default(0)
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+  durationMs Int       @default(0)
+
+  deck    Deck?             @relation(fields: [deckId], references: [id], onDelete: SetNull)
+  reviews FlashcardReview[]
+}
+
+// Geração de cartões pelo Claude CLI. Os cartões ficam como PRÉVIA (resultJson) até o usuário aprovar.
+model FlashcardGeneration {
+  id            String    @id @default(cuid())
+  status        String    @default("PREPARING") // PREPARING | GENERATING | READY | FAILED | CANCELLED | SAVED | DISCARDED
+  category      String    @default("THEORY")
+  requested     Int       @default(10)
+  generated     Int       @default(0)
+  instructions  String    @default("")
+  topicsJson    String    @default("[]") // tópicos pedidos
+  lessonIdsJson String    @default("[]")
+  subjectId     String?
+  topicId       String?
+  deckId        String?
+  model         String    @default("")
+  effort        String    @default("")
+  resultJson    String    @default("[]") // prévia: cartões gerados (editáveis)
+  warningsJson  String    @default("[]") // tópicos sem material suficiente e avisos
+  error         String    @default("")
+  costUsd       Float     @default(0)
+  savedCount    Int       @default(0)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  finishedAt    DateTime?
+
+  cards Flashcard[]
+
+  @@index([status])
 }
 
 // ---------- Simulados semanais gerados pelo Claude (CLI local) ----------
@@ -485,4 +595,49 @@ model SimuladoQuestion {
 
   @@id([simuladoId, questionId])
   @@index([questionId])
+}
+
+// ---------- Redação (correção por competência do ENEM) ----------
+model Essay {
+  id           String    @id @default(cuid())
+  title        String // tema
+  textBody     String    @default("")
+  writtenOn    String // YYYY-MM-DD
+  minutes      Int?
+  status       String    @default("DRAFT") // DRAFT | CORRECTED
+  c1           Int?
+  c2           Int?
+  c3           Int?
+  c4           Int?
+  c5           Int?
+  totalScore   Int?
+  feedbackJson String    @default("") // JSON da correção do Claude
+  model        String    @default("")
+  deletedAt    DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([writtenOn])
+  @@index([deletedAt])
+}
+
+// Banco de repertório sociocultural para a redação (citações, dados, fatos, obras).
+model Repertoire {
+  id        String   @id @default(cuid())
+  kind      String   @default("OTHER") // QUOTE | DATA | EVENT | WORK | OTHER
+  content   String
+  source    String   @default("")
+  themes    String   @default("") // temas/eixos separados por vírgula
+  notes     String   @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// Relatório semanal escrito pelo Claude (uma linha por semana, domingo a sábado).
+model WeeklyReport {
+  weekStart String   @id
+  body      String
+  model     String   @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }

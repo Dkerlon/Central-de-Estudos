@@ -20,6 +20,11 @@ export const DEFAULT_SETTINGS = {
   vocabFabMinutes: '15', // após quantos minutos o botão aparece e volta a chamar atenção
   vocabMotion: 'normal', // normal | reduced | off
   aiAutoSimulado: '1', // gera sozinho o simulado da semana que terminou
+  enemDate: '2027-11-07', // 1º dia do ENEM (estimado até o INEP divulgar; ajuste em Configurações)
+  goalQuestionsWeek: '60',
+  goalEssaysWeek: '3',
+  goalLessonsWeek: '10',
+  autoWeeklyReport: '1', // gera sozinho o relatório da semana que terminou
 } as Record<string, string>;
 
 export const GET = handler(async () => {

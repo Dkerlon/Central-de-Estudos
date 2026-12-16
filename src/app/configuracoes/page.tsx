@@ -2,13 +2,14 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { toast } from 'sonner';
-import { Archive, Database, Languages, Download, FlaskConical, Palette, Plus, RotateCcw, Tags, Timer, Trash2, Upload, CalendarDays, Sparkles } from 'lucide-react';
+import { Archive, Database, Languages, Download, FlaskConical, Palette, Plus, RotateCcw, Tags, Timer, Trash2, Upload, CalendarDays, Sparkles, Target } from 'lucide-react';
 import { api, refreshAll, useApi } from '@/lib/api';
 import { SUBJECT_COLORS } from '@/lib/constants';
 import { applyTheme, useSettings, type Settings } from '@/lib/settings';
 import type { TagLite } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { FAB_MINUTES, SESSION_SIZES } from '@/lib/vocab';
+import { ClaudeCliCheck } from '@/components/claude-check';
 import { Button, Card, Field, Input, PageHeader, Segmented, Select, Switch, useConfirm } from '@/components/ui';
 
 export default function SettingsPage() {
@@ -39,21 +40,32 @@ export default function SettingsPage() {
           <p className="text-[12px] text-muted">O tempo fica salvo no servidor: recarregar a página não perde nada. Se o navegador for fechado com o cronômetro rodando, ele pausa automaticamente no último sinal recebido.</p>
         </Section>
 
-        <Section icon={Languages} title="Revisão de vocabulário">
-          <Row label="Máximo de cards por sessão"><Select value={settings.vocabMaxPerSession} onChange={(e) => set({ vocabMaxPerSession: e.target.value })} className="w-28">{[...new Set([...SESSION_SIZES, Number(settings.vocabMaxPerSession) || 20])].sort((a, b) => a - b).map((n) => <option key={n} value={n}>{n} cards</option>)}</Select></Row>
+        <Section icon={Languages} title="Flashcards e vocabulário">
+          <Row label="Máximo de cartões por sessão"><Select value={settings.vocabMaxPerSession} onChange={(e) => set({ vocabMaxPerSession: e.target.value })} className="w-28">{[...new Set([...SESSION_SIZES, Number(settings.vocabMaxPerSession) || 20])].sort((a, b) => a - b).map((n) => <option key={n} value={n}>{n} cartões</option>)}</Select></Row>
           <Row label="Horário preferencial para revisar">
             <div className="flex items-center gap-2"><Input type="time" value={settings.vocabPreferredTime} onChange={(e) => set({ vocabPreferredTime: e.target.value })} className="w-32" aria-label="Horário preferencial" />{settings.vocabPreferredTime && <Button size="sm" variant="ghost" onClick={() => set({ vocabPreferredTime: '' })}>Limpar</Button>}</div>
           </Row>
-          <Row label="Botão flutuante de revisão"><Switch checked={settings.vocabFab === '1'} onChange={(v) => set({ vocabFab: v ? '1' : '0' })} /></Row>
+          <Row label="Botão flutuante de revisão de vocabulário"><Switch checked={settings.vocabFab === '1'} onChange={(v) => set({ vocabFab: v ? '1' : '0' })} /></Row>
           <Row label="Aparecer e chamar atenção a cada"><Select value={settings.vocabFabMinutes} disabled={settings.vocabFab !== '1'} onChange={(e) => set({ vocabFabMinutes: e.target.value })} className="w-28">{[...new Set([...FAB_MINUTES, Number(settings.vocabFabMinutes) || 15])].sort((a, b) => a - b).map((n) => <option key={n} value={n}>{n >= 60 ? `${n / 60} h` : `${n} min`}</option>)}</Select></Row>
           <Row label="Animações"><Segmented value={settings.vocabMotion} onChange={(v) => set({ vocabMotion: v })} options={[{ value: 'normal', label: 'Normais' }, { value: 'reduced', label: 'Reduzidas' }, { value: 'off', label: 'Desativadas' }]} /></Row>
           <p className="text-[12px] text-muted">O botão só aparece quando há cards pendentes e, se houver horário preferencial, depois dele. As animações reduzidas trocam a pulsação por um surgimento suave; o sistema operacional com “reduzir movimento” também é respeitado.</p>
         </Section>
 
+        <ClaudeCliSection />
+
         <Section icon={Sparkles} title="Claude (simulados e chat)">
           <Row label="Gerar o simulado da semana automaticamente"><Switch checked={settings.aiAutoSimulado === '1'} onChange={(v) => set({ aiAutoSimulado: v ? '1' : '0' })} /></Row>
           <p className="text-[12px] text-muted">Ao abrir o app depois que a semana (domingo a sábado) termina, o Claude instalado neste computador monta um simulado no estilo ENEM com as aulas que você registrou. Usa a sua assinatura do Claude; nenhuma chave de API é necessária. O chat abre pelo botão “Claude” no topo ou com Ctrl J.</p>
           <Row label="Simulados"><Link href="/simulados"><Button variant="outline" size="sm">Abrir simulados</Button></Link></Row>
+        </Section>
+
+        <Section icon={Target} title="ENEM 2027 e metas semanais">
+          <Row label="Data da prova (1º dia)"><Input type="date" value={settings.enemDate} onChange={(e) => e.target.value && set({ enemDate: e.target.value })} className="w-40" aria-label="Data do ENEM" /></Row>
+          <p className="text-[12px] text-muted">Data estimada: ajuste quando o INEP divulgar o calendário oficial. Alimenta a contagem regressiva do dashboard.</p>
+          <Row label="Questões por semana"><Input type="number" min={0} max={1000} value={settings.goalQuestionsWeek} onChange={(e) => set({ goalQuestionsWeek: e.target.value })} className="w-24" /></Row>
+          <Row label="Redações por semana"><Input type="number" min={0} max={30} value={settings.goalEssaysWeek} onChange={(e) => set({ goalEssaysWeek: e.target.value })} className="w-24" /></Row>
+          <Row label="Aulas por semana"><Input type="number" min={0} max={100} value={settings.goalLessonsWeek} onChange={(e) => set({ goalLessonsWeek: e.target.value })} className="w-24" /></Row>
+          <Row label="Gerar o relatório semanal automaticamente"><Switch checked={settings.autoWeeklyReport === '1'} onChange={(v) => set({ autoWeeklyReport: v ? '1' : '0' })} /></Row>
         </Section>
 
         <Section icon={Archive} title="Matérias e etiquetas">
@@ -69,11 +81,19 @@ export default function SettingsPage() {
   );
 }
 
-function Section({ icon: Icon, title, children }: { icon: React.ComponentType<{ className?: string }>; title: string; children: React.ReactNode }) {
-  return <Card className="p-5"><h2 className="mb-3 flex items-center gap-2 text-[15px] font-semibold"><Icon className="h-4 w-4 text-primary" />{title}</h2><div className="space-y-3">{children}</div></Card>;
+function Section({ icon: Icon, title, children, id }: { icon: React.ComponentType<{ className?: string }>; title: string; children: React.ReactNode; id?: string }) {
+  return <Card id={id} className="scroll-mt-20 p-5"><h2 className="mb-3 flex items-center gap-2 text-[15px] font-semibold"><Icon className="h-4 w-4 text-primary" />{title}</h2><div className="space-y-3">{children}</div></Card>;
 }
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return <div className="flex flex-wrap items-center justify-between gap-3"><span className="text-[13.5px]">{label}</span>{children}</div>;
+}
+
+function ClaudeCliSection() {
+  return (
+    <Section id="claude" icon={Sparkles} title="Claude CLI (geração de flashcards)">
+      <ClaudeCliCheck />
+    </Section>
+  );
 }
 
 function TagManager() {

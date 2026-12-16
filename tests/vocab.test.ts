@@ -10,8 +10,8 @@ const mk = (front: string, meaning = 'significado') => createCard(vocabCardSchem
 const later = (days: number) => ({ now: new Date(NOW.getTime() + days * 86400000), today: new Date(Date.UTC(2026, 5, 10 + days)).toISOString().slice(0, 10) });
 
 beforeEach(async () => {
-  await prisma.vocabReview.deleteMany();
-  await prisma.vocabCard.deleteMany();
+  await prisma.flashcardReview.deleteMany();
+  await prisma.flashcard.deleteMany();
 });
 
 describe('cadastro', () => {
@@ -28,7 +28,7 @@ describe('cadastro', () => {
   });
   it('card novo nasce disponível e como "novo"', async () => {
     const c = await mk('Efêmero');
-    expect(c).toMatchObject({ state: 'NEW', category: 'new', reps: 0 });
+    expect(c).toMatchObject({ state: 'NEW', stage: 'new', reps: 0 });
     expect((await getSummary(NOW, TODAY)).pending).toBe(1);
   });
 });
@@ -47,8 +47,8 @@ describe('revisão e histórico', () => {
     const c = await mk('Efêmero');
     await reviewCard(c.id, { rating: 1, expectedReps: 0 }, NOW, TODAY);
     await expect(reviewCard(c.id, { rating: 1, expectedReps: 0 }, NOW, TODAY)).rejects.toMatchObject({ status: 409 });
-    expect(await prisma.vocabReview.count({ where: { cardId: c.id } })).toBe(1);
-    expect((await prisma.vocabCard.findUnique({ where: { id: c.id } }))!.hardCount).toBe(1);
+    expect(await prisma.flashcardReview.count({ where: { cardId: c.id } })).toBe(1);
+    expect((await prisma.flashcard.findUnique({ where: { id: c.id } }))!.hardCount).toBe(1);
   });
   it('editar o card não perde histórico nem agendamento', async () => {
     const c = await mk('Subverter');
@@ -66,7 +66,7 @@ describe('revisão e histórico', () => {
     const c = await mk('Efêmero');
     await reviewCard(c.id, { rating: 3 }, NOW, TODAY);
     await deleteCard(c.id);
-    expect(await prisma.vocabReview.count()).toBe(0);
+    expect(await prisma.flashcardReview.count()).toBe(0);
     await expect(deleteCard(c.id)).rejects.toMatchObject({ status: 404 });
   });
 });
@@ -118,11 +118,11 @@ describe('backup', () => {
     const c = await mk('Subverter');
     await reviewCard(c.id, { rating: 3 }, NOW, TODAY);
     const b = await exportBackup(false);
-    await prisma.vocabReview.deleteMany();
-    await prisma.vocabCard.deleteMany();
+    await prisma.flashcardReview.deleteMany();
+    await prisma.flashcard.deleteMany();
     await restoreBackup(JSON.parse(JSON.stringify(b)));
-    const back = await prisma.vocabCard.findUnique({ where: { id: c.id } });
+    const back = await prisma.flashcard.findUnique({ where: { id: c.id } });
     expect(back).toMatchObject({ front: 'Subverter', reps: 1 });
-    expect(await prisma.vocabReview.count({ where: { cardId: c.id } })).toBe(1);
+    expect(await prisma.flashcardReview.count({ where: { cardId: c.id } })).toBe(1);
   });
 });

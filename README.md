@@ -51,13 +51,20 @@ Usa um banco isolado (`prisma/test.db`, recriado a cada execução) e cobre: cá
 - SQLite em vez de PostgreSQL (schema portável).
 - "Hoje" é a data local do navegador; backups são JSON e podem ficar grandes com muitas imagens.
 
-## Revisão de Vocabulário (flashcards com repetição espaçada)
+## Flashcards (vocabulário + conhecimentos teóricos)
 
-- Página `/vocabulario` (visão geral, cards, histórico) e sessão em `/vocabulario/revisar` (atalhos: Espaço revela, 1–4 avaliam, Esc sai).
-- Algoritmo em `src/lib/srs.ts`: FSRS-4.5 simplificado (estabilidade, dificuldade, curva de esquecimento, passos de aprendizagem em minutos), puro e documentado. Testes: `tests/srs.test.ts` (algoritmo) e `tests/vocab.test.ts` (serviço/banco).
-- Cards e histórico ficam em `VocabCard`/`VocabReview` (Prisma) e entram no backup. Editar um card nunca apaga o histórico.
-- Configurações em **Configurações → Revisão de vocabulário** (limite por sessão, horário preferencial, botão flutuante, frequência, animações).
-- Após atualizar: `npm run db:migrate` (aplica a migração `vocab`) e reinicie o servidor.
+- Hub em `/flashcards` (visão geral, cartões, baralhos, estatísticas, histórico) e revisão em `/flashcards/revisar` (Espaço revela, 1–4 avaliam: Novamente/Difícil/Bom/Fácil, Esc sai; atalhos não disparam enquanto você digita). `/vocabulario` redireciona para cá.
+- **Unificado com o vocabulário antigo**: as tabelas físicas `VocabCard`/`VocabReview` foram mantidas (modelos Prisma `Flashcard`/`FlashcardReview`), então palavras e histórico anteriores continuam intactos. Cartões têm `category` `VOCAB` ou `THEORY`, matéria/assunto/subassunto/aula, baralho, tags, nível, imagens e campos de vocabulário (contexto, exemplo, sinônimos).
+- Algoritmo: FSRS-4.5 em `src/lib/srs.ts`, o mesmo para os dois tipos. As revisões D1/D7/D30 das aulas (`Review`) são independentes. "Dominado" = intervalo ≥ 21 dias e ≥ 3 revisões (um único "Fácil" não basta).
+- Aula: seção "Flashcards desta aula" (totais, pendentes, dominados, difíceis, última revisão) e "Gerar flashcards com Claude". Excluir a aula **não** apaga os cartões (eles são desvinculados, com confirmação).
+- Importação/exportação JSON e CSV, importação em lote de vocabulário (uma palavra por linha, `palavra - significado`), simulação e detecção de duplicados. Dashboard e Treino do dia mostram os pendentes; o botão flutuante de vocabulário pode ser desligado em Configurações.
+- Testes: `tests/srs.test.ts`, `tests/vocab.test.ts`, `tests/flashcards.test.ts` (CRUD, filas/FSRS, geração com Claude simulado, cancelamento, duplicidade, importação, backup).
+
+### Geração de cartões com o Claude CLI
+
+- Roda **somente no servidor** (`src/server/services/flashcard-ai.ts` + `src/server/ai/claude.ts`): `claude -p` sem shell, argumentos em array, prompt por stdin, sem ferramentas/MCP/skills, `--json-schema` para saída validada (e revalidada com zod), timeout, cancelamento (mata o processo) e no máximo 2 chamadas simultâneas. O texto da aula vai delimitado como **dado** (`<material>`), nunca como instrução; o Claude não deve inventar conteúdo e informa assuntos sem material suficiente.
+- Fluxo: gerar → **prévia** (editar, excluir, regenerar, selecionar) → aprovar. **Nada é gravado antes da aprovação**; a aprovação é atômica (sem duplicar em duplo clique) e ignora cartões repetidos. Só uma geração por vez; ela continua em segundo plano enquanto você navega (`/flashcards/gerar?g=ID`).
+- Verificação: **Configurações → Claude CLI** (instalado? logado? geração de teste). Se não estiver logado, rode `claude` no terminal e faça login; `CLAUDE_BIN` aponta para um executável em outro lugar.
 
 ## Integração com o Claude (CLI local)
 
@@ -69,3 +76,12 @@ Cada chamada é isolada (sem skills/MCPs/plugins seus, sem ferramentas nativas) 
 - **Simulados** (`/simulados`): questões estilo ENEM (texto-base, 5 alternativas, gabarito, justificativa) a partir das aulas da semana (domingo a sábado). Ao abrir o app depois que a semana termina, o da semana anterior é gerado sozinho (desligue em Configurações). As questões viram `Question` normais (cronômetro, caderno e estatísticas funcionam).
 - Para registrar o MCP no seu próprio Claude: `claude mcp add central -- node D:/Desenvolvimento/WQ/scripts/mcp-central.mjs`.
 - Após atualizar: `npm run db:migrate`, `npm run build` e reinicie o servidor. Variável opcional `CLAUDE_BIN` aponta para outro executável do CLI.
+
+## Estudo para o ENEM (novidades)
+
+- **Importar questões** (`/questoes/importar`): fotos, PDFs ou texto viram questões; o Claude resolve, sugere matéria/assunto e você confere antes de salvar.
+- **Redação** (`/redacao`): correção pelas 5 competências (0–200 cada), evolução das notas e banco de repertório.
+- **Treino do dia** (`/treino`): questões erradas voltam após 1, 3, 7, 15 e 30 dias de acertos seguidos; junta as revisões de aulas e o vocabulário.
+- **Metas e contagem regressiva** no dashboard (data do ENEM e metas semanais em Configurações).
+- **Modo prova** nos simulados: cronômetro regressivo, sem gabarito, resultado por área e nota estimada.
+- **Relatório semanal** (`/relatorio`): resumo escrito pelo Claude com os números reais da semana.

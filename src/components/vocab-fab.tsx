@@ -29,7 +29,7 @@ export function VocabFab() {
   const [visible, setVisible] = React.useState(false);
   const [pulse, setPulse] = React.useState(0);
 
-  const onReview = pathname.startsWith('/vocabulario/revisar');
+  const onReview = pathname.startsWith('/flashcards/revisar');
   const enabled = loaded && settings.vocabFab === '1' && !onReview;
 
   // Visibilidade: reavaliada a cada 15 s (passagem do tempo, horário preferido, pendências).
@@ -58,7 +58,7 @@ export function VocabFab() {
   const shown = pending > 99 ? '99+' : String(pending);
   return (
     <Link
-      href="/vocabulario/revisar"
+      href="/flashcards/revisar?cat=VOCAB"
       onClick={resetFabClock}
       aria-label={`Revisar vocabulário: ${pending} ${pending === 1 ? 'card pendente' : 'cards pendentes'}`}
       title="Revisar vocabulário"

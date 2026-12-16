@@ -12,6 +12,7 @@ import { Badge, Button, Card, ErrorState, PageHeader, Skeleton, SubjectBadge, us
 import { RichView } from '@/components/editor';
 import { ImproveLessonField } from '@/components/ai-improve';
 import { FormulaCard } from '@/components/formula-card';
+import { LessonFlashcards } from '@/components/lesson-flashcards';
 import { RescheduleDialog, StageBadge, StatusBadge } from '@/components/review-bits';
 
 export default function LessonPage({ params }: { params: Promise<{ id: string }> }) {
@@ -26,10 +27,16 @@ export default function LessonPage({ params }: { params: Promise<{ id: string }>
   const today = todayLocal();
 
   const remove = async () => {
-    if (!(await confirm({ title: 'Excluir aula?', description: 'A aula e suas revisões saem do calendário. Você pode restaurá-la em Configurações → Lixeira.', confirmLabel: 'Excluir', danger: true }))) return;
+    // Flashcards da aula NUNCA são excluídos junto: o usuário confirma que só o vínculo será removido.
+    let cards = 0;
+    try { cards = (await api<{ total: number }>(`/api/flashcards/lesson/${id}`)).total; } catch { /* sem contagem: segue sem aviso */ }
+    const description = cards > 0
+      ? `A aula e suas revisões saem do calendário (restaure em Configurações → Lixeira). Os ${cards} flashcard(s) desta aula serão PRESERVADOS: apenas o vínculo com a aula será removido.`
+      : 'A aula e suas revisões saem do calendário. Você pode restaurá-la em Configurações → Lixeira.';
+    if (!(await confirm({ title: 'Excluir aula?', description, confirmLabel: cards > 0 ? 'Excluir aula e manter flashcards' : 'Excluir', danger: true }))) return;
     try {
-      await api(`/api/lessons/${id}`, { method: 'DELETE' });
-      toast.success('Aula movida para a lixeira.');
+      await api(`/api/lessons/${id}${cards > 0 ? '?flashcards=unlink' : ''}`, { method: 'DELETE' });
+      toast.success(cards > 0 ? `Aula movida para a lixeira. ${cards} flashcard(s) preservado(s).` : 'Aula movida para a lixeira.');
       await refreshAll();
       router.push('/aulas');
     } catch (e) { toast.error((e as Error).message); }
@@ -55,6 +62,7 @@ export default function LessonPage({ params }: { params: Promise<{ id: string }>
         <div className="space-y-5">
           <Card className="p-5"><h2 className="mb-2 text-[13px] font-semibold text-muted uppercase">Resumo</h2><RichView html={l.summaryHtml} empty={<p className="text-muted">Sem resumo.</p>} />{l.summaryHtml && <div className="mt-3"><ImproveLessonField lessonId={l.id} field="summaryHtml" current={l.summaryHtml} onSaved={() => mutateLesson()} /></div>}</Card>
           {l.notesHtml && <Card className="p-5"><h2 className="mb-2 text-[13px] font-semibold text-muted uppercase">Anotações pessoais</h2><RichView html={l.notesHtml} /><div className="mt-3"><ImproveLessonField lessonId={l.id} field="notesHtml" current={l.notesHtml} onSaved={() => mutateLesson()} /></div></Card>}
+          <LessonFlashcards lesson={{ id: l.id, title: l.title, subjectId: l.subjectId ?? null, topicId: l.topicId ?? null, subtopicId: l.subtopicId ?? null }} />
           {(l.keyConceptsHtml || l.formulas.length > 0) && (
             <Card className="space-y-3 p-5">
               <h2 className="text-[13px] font-semibold text-muted uppercase">Fórmulas e conceitos importantes</h2>

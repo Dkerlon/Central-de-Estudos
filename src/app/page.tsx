@@ -9,6 +9,8 @@ import { pctText } from '@/lib/utils';
 import { Badge, Button, Card, ErrorState, PageHeader, Skeleton, Stat } from '@/components/ui';
 import { AccuracyChart, HitsMissesChart, SolvedPerDayChart, StageDistributionChart, SubjectRateChart, WeeklyReviewsChart, type Stats } from '@/components/charts';
 import { StageBadge } from '@/components/review-bits';
+import { MetasCard } from '@/components/metas-card';
+import { FlashcardsCard } from '@/components/flashcards-card';
 
 export default function DashboardPage() {
   const { data: s, error, isLoading, mutate } = useApi<Stats>('/api/stats');
@@ -37,6 +39,10 @@ export default function DashboardPage() {
         </Card>
       )}
 
+      <MetasCard />
+
+      <FlashcardsCard />
+
       {(c.reviewsDueToday > 0 || c.reviewsOverdue > 0) && (
         <Card className="mb-5 flex flex-wrap items-center gap-3 border-primary/30 px-4 py-3">
           <CalendarClock className="h-5 w-5 text-primary" />
@@ -45,7 +51,7 @@ export default function DashboardPage() {
             {c.reviewsDueToday > 0 && c.reviewsOverdue > 0 && ' · '}
             {c.reviewsOverdue > 0 && <span className="text-danger"><b>{c.reviewsOverdue}</b> atrasada(s)</span>}
           </div>
-          <Link href="/revisoes"><Button variant="primary" size="sm">Ir para revisões</Button></Link>
+          <Link href="/treino"><Button variant="primary" size="sm">Treino do dia</Button></Link>
         </Card>
       )}
 
